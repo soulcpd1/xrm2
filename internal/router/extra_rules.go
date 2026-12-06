@@ -45,7 +45,12 @@ var ExtraRules = []Rule{
 	{Type: CIDRRule, Value: "87.250.250.0/23", Action: VPS},
 	{Type: CIDRRule, Value: "194.221.250.0/24", Action: VPS},
 	{Type: CIDRRule, Value: "40.104.0.0/15", Action: VPS},
-	{Type: CIDRRule, Value: "185.73.192.0/18", Action: VPS},
+	// Ozon (AS44386) -> Direct, остальная часть 185.73.192.0/18 -> VPS
+	{Type: CIDRRule, Value: "185.73.192.0/22", Action: Direct},
+	{Type: CIDRRule, Value: "185.73.196.0/22", Action: VPS},
+	{Type: CIDRRule, Value: "185.73.200.0/21", Action: VPS},
+	{Type: CIDRRule, Value: "185.73.208.0/20", Action: VPS},
+	{Type: CIDRRule, Value: "185.73.224.0/19", Action: VPS},
 	{Type: CIDRRule, Value: "79.133.128.0/17", Action: VPS},
 	{Type: CIDRRule, Value: "52.0.0.0/11", Action: VPS},
 	{Type: CIDRRule, Value: "154.85.0.0/16", Action: VPS},
@@ -2481,11 +2486,11 @@ var ExtraRules = []Rule{
 	{Type: CIDRRule, Value: "99.83.106.0/24", Action: VPS},
 	{Type: CIDRRule, Value: "99.87.32.0/22", Action: VPS},
 
-        // AWS Global Accelerator (Meta/WhatsApp медиа)
-        {Type: CIDRRule, Value: "15.197.0.0/16", Action: VPS},
-        {Type: CIDRRule, Value: "3.33.0.0/16", Action: VPS},
-        {Type: CIDRRule, Value: "99.83.0.0/16", Action: VPS},
-        {Type: CIDRRule, Value: "99.82.0.0/16", Action: VPS},
-        {Type: CIDRRule, Value: "75.2.0.0/17", Action: VPS},
-        {Type: CIDRRule, Value: "76.223.0.0/17", Action: VPS},
+	// AWS Global Accelerator (Meta/WhatsApp медиа)
+	{Type: CIDRRule, Value: "15.197.0.0/16", Action: VPS},
+	{Type: CIDRRule, Value: "3.33.0.0/16", Action: VPS},
+	{Type: CIDRRule, Value: "99.83.0.0/16", Action: VPS},
+	{Type: CIDRRule, Value: "99.82.0.0/16", Action: VPS},
+	{Type: CIDRRule, Value: "75.2.0.0/17", Action: VPS},
+	{Type: CIDRRule, Value: "76.223.0.0/17", Action: VPS},
 }

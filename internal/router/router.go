@@ -71,15 +71,15 @@ func New() *Engine {
 		}
 	}
 
-	// 4. ExtraRules + LocalRules
-	for _, r := range ExtraRules {
+	// 4. LocalRules (приоритет) + ExtraRules
+	for _, r := range LocalRules {
 		if r.Type == DomainRule {
 			addDomain(strings.TrimPrefix(r.Value, "domain:"), r.Action)
 		} else {
 			cidrRules = append(cidrRules, r)
 		}
 	}
-	for _, r := range LocalRules {
+	for _, r := range ExtraRules {
 		if r.Type == DomainRule {
 			addDomain(strings.TrimPrefix(r.Value, "domain:"), r.Action)
 		} else {

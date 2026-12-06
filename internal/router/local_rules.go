@@ -60,6 +60,13 @@ var LocalRules = []Rule{
 	{Type: DomainRule, Value: "domain:build.nvidia.com", Action: VPS},
 	{Type: DomainRule, Value: "domain:api.nvcf.nvidia.com", Action: VPS},
 	{Type: DomainRule, Value: "domain:integrate.api.nvidia.com", Action: VPS},
-        {Type: DomainRule, Value: "domain:tomorrowland.com", Action: VPS},
-        {Type: DomainRule, Value: "domain:api.tomorrowland.com", Action: VPS},
+	{Type: DomainRule, Value: "domain:tomorrowland.com", Action: VPS},
+	{Type: DomainRule, Value: "domain:api.tomorrowland.com", Action: VPS},
+
+	// Ozon
+	{Type: DomainRule, Value: "domain:ozon.ru", Action: Direct},
+	{Type: DomainRule, Value: "domain:ozone.ru", Action: Direct},
+	{Type: DomainRule, Value: "domain:ozonusercontent.com", Action: Direct},
+	{Type: DomainRule, Value: "domain:ozon.travel", Action: Direct},
+	{Type: DomainRule, Value: "domain:o3.ru", Action: Direct},
 }

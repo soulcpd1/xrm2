@@ -7,21 +7,18 @@ echo "=== Сборка xrm ==="
 mkdir -p build
 go build -o build/xrm ./cmd/xrm
 
-echo "=== Сборка xrm-agent ==="
-go build -o build/xrm-agent ./cmd/xrm-agent
+if [ "${1:-}" = "--with-agent" ]; then
+    echo "=== Сборка и деплой xrm-agent на VPS (192.168.100.1) ==="
+    go build -o build/xrm-agent ./cmd/xrm-agent
+    scp build/xrm-agent root@192.168.100.1:/tmp/xrm-agent
+    ssh root@192.168.100.1 "mv /tmp/xrm-agent /usr/local/bin/xrm-agent && chmod +x /usr/local/bin/xrm-agent && systemctl restart xrm-agent"
+fi
 
-echo "=== Остановка xrm ==="
-sudo systemctl stop xrm
-
-echo "=== Копирование бинарника xrm ==="
-sudo cp build/xrm /usr/local/bin/xrm
-
-echo "=== Копирование бинарника xrm-agent на VPS ==="
-scp build/xrm-agent root@31.14.138.11:/tmp/xrm-agent
-ssh root@31.14.138.11 "sudo mv /tmp/xrm-agent /usr/local/bin/xrm-agent && sudo chmod +x /usr/local/bin/xrm-agent && sudo systemctl restart xrm-agent"
-
-echo "=== Запуск xrm ==="
-sudo systemctl start xrm
+echo "=== Обновление бинарника и перезапуск xrm ==="
+sudo cp build/xrm /usr/local/bin/xrm.new
+sudo chmod +x /usr/local/bin/xrm.new
+sudo mv /usr/local/bin/xrm.new /usr/local/bin/xrm
+sudo systemctl restart xrm
 sleep 2
 
 echo "=== Перезапуск sing-box и sing-box-anytls ==="
