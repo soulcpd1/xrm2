@@ -18,13 +18,9 @@ func main() {
 	)
 	defer cancel()
 
-	// Слушаем на двух адресах: Nebula и AmneziaWG
 	addrs := []string{
 		"192.168.100.1:7000", // Nebula (основной)
-		"10.9.9.1:7000",
-		"10.8.0.2:7000",
-		"10.99.0.2:7000",      // AmneziaWG (резерв)
-		"10.147.17.1:7000",    // ZeroTier
+		"10.147.17.1:7000",   // ZeroTier (резерв через sit-ip4m)
 	}
 
 	a := agent.New(addrs)

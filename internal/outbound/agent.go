@@ -9,24 +9,38 @@ import (
 	"log"
 	"net"
 	"os"
+	"os/exec"
+	"sync"
 	"time"
 
 	"github.com/soulcpd1/xrm2/internal/proto"
 )
 
+var (
+	emergencyWakeMu   sync.Mutex
+	emergencyLastWake time.Time
+	vpsProbeMu        sync.Mutex
+	vpsProbeAt        time.Time
+	vpsProbeResult    bool
+)
+
 type Agent struct {
 	address       string
-	fallbackAgent string // второй xrm-agent (например, ZeroTier), если основной недоступен
-	socks5        string // если задан — подключаемся к address через этот SOCKS5 (режим агента)
-	directSocks5  string // если задан — прямой режим: xrm работает как чистый SOCKS5-клиент
+	fallbackAgent string // Fallback 1: ZeroTier xrm-agent (XRM_AGENT_FALLBACK)
+	vpsSocks5     string // Fallback 2: личный VPS через AnyTLS IPv4 SOCKS5 (XRM_AGENT_VPS_SOCKS5)
+	vpsProbeAddr  string // адрес проверки доступности VPS для Fallback 2 (XRM_VPS_PROBE)
+	socks5        string // Fallback 3: аварийный SOCKS5 Mihomo (XRM_AGENT_SOCKS5)
+	directSocks5  string // прямой режим: xrm работает как чистый SOCKS5-клиент
 }
 
 func NewAgent(addr string) *Agent {
 	return &Agent{
-		address:       addr,                          // основной xrm-agent (XRM_AGENT)
-		fallbackAgent: os.Getenv("XRM_AGENT_FALLBACK"), // второй xrm-agent (XRM_AGENT_FALLBACK)
-		socks5:        os.Getenv("XRM_AGENT_SOCKS5"),   // fallback SOCKS5
-		directSocks5:  os.Getenv("XRM_DIRECT_SOCKS5"),  // прямой SOCKS5 (без агента)
+		address:       addr,
+		fallbackAgent: os.Getenv("XRM_AGENT_FALLBACK"),
+		vpsSocks5:     os.Getenv("XRM_AGENT_VPS_SOCKS5"),
+		vpsProbeAddr:  os.Getenv("XRM_VPS_PROBE"),
+		socks5:        os.Getenv("XRM_AGENT_SOCKS5"),
+		directSocks5:  os.Getenv("XRM_DIRECT_SOCKS5"),
 	}
 }
 
@@ -61,10 +75,15 @@ func (a *Agent) dialDirectTo(ctx context.Context, addr string) (net.Conn, error)
 
 // dialViaSOCKS5 — TCP до socks5-прокси, затем SOCKS5 CONNECT до target
 func (a *Agent) dialViaSOCKS5(ctx context.Context, target string) (net.Conn, error) {
+	return a.dialViaSOCKS5To(ctx, a.socks5, target)
+}
+
+func (a *Agent) dialViaSOCKS5To(ctx context.Context, proxyAddr, target string) (net.Conn, error) {
 	var d net.Dialer
-	conn, err := d.DialContext(ctx, "tcp", a.socks5)
+	d.Timeout = 3 * time.Second
+	conn, err := d.DialContext(ctx, "tcp", proxyAddr)
 	if err != nil {
-		return nil, fmt.Errorf("socks5 dial %s: %w", a.socks5, err)
+		return nil, fmt.Errorf("socks5 dial %s: %w", proxyAddr, err)
 	}
 
 	host, portStr, err := net.SplitHostPort(target)
@@ -201,20 +220,77 @@ func (a *Agent) Dial(
 		log.Printf("[XRM] Dial: fallback agent FAILED: %v", err2)
 	}
 
-	// Fallback 2: если и второй agent недоступен, пробуем SOCKS5-резерв (XRM_AGENT_SOCKS5)
-	if a.socks5 != "" {
-		log.Printf("[XRM] Dial: trying fallback (socks5=%s)", a.socks5)
-		conn2, err2 := a.dialViaSOCKS5(ctx, address)
+	// Fallback 2: личный VPS по IPv4 через AnyTLS (XRM_AGENT_VPS_SOCKS5)
+	if a.vpsSocks5 != "" && vpsEndpointReachable(a.vpsProbeAddr) {
+		log.Printf("[XRM] Dial: trying VPS IPv4 fallback (socks5=%s)", a.vpsSocks5)
+		conn2, err2 := a.dialViaSOCKS5To(ctx, a.vpsSocks5, address)
 		if err2 == nil {
-			log.Printf("[XRM] Dial: fallback OK")
+			log.Printf("[XRM] Dial: VPS IPv4 fallback OK")
 			return conn2, nil
 		}
-		log.Printf("[XRM] Dial: fallback FAILED: %v", err2)
+		log.Printf("[XRM] Dial: VPS IPv4 fallback FAILED: %v", err2)
+	}
+
+	// Fallback 3: если сам VPS полностью недоступен — будим Mihomo Emergency (XRM_AGENT_SOCKS5)
+	if a.socks5 != "" {
+		ensureEmergencyReady()
+		log.Printf("[XRM] Dial: trying emergency fallback (socks5=%s)", a.socks5)
+		conn3, err3 := a.dialViaSOCKS5(ctx, address)
+		if err3 == nil {
+			log.Printf("[XRM] Dial: emergency fallback OK")
+			return conn3, nil
+		}
+		log.Printf("[XRM] Dial: emergency fallback FAILED: %v", err3)
 	}
 
 	return nil, fmt.Errorf("agent dial failed: %w (fallback also failed)", err)
 }
 
+func vpsEndpointReachable(addr string) bool {
+	if addr == "" {
+		return true
+	}
+	vpsProbeMu.Lock()
+	defer vpsProbeMu.Unlock()
+	now := time.Now()
+	if !vpsProbeAt.IsZero() {
+		ttl := 10 * time.Second
+		if !vpsProbeResult {
+			ttl = 15 * time.Second
+		}
+		if now.Sub(vpsProbeAt) < ttl {
+			return vpsProbeResult
+		}
+	}
+	conn, err := net.DialTimeout("tcp", addr, 2*time.Second)
+	if err == nil {
+		conn.Close()
+		vpsProbeResult = true
+	} else {
+		vpsProbeResult = false
+		log.Printf("[XRM] VPS IPv4 probe %s failed: %v", addr, err)
+	}
+	vpsProbeAt = time.Now()
+	return vpsProbeResult
+}
+
+func ensureEmergencyReady() {
+	emergencyWakeMu.Lock()
+	defer emergencyWakeMu.Unlock()
+	if time.Since(emergencyLastWake) < 5*time.Minute {
+		return
+	}
+	log.Printf("[XRM] Emergency triggered: running /usr/local/bin/mihomo-wake.sh")
+	wctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(wctx, "/usr/local/bin/mihomo-wake.sh").CombinedOutput()
+	if err != nil {
+		log.Printf("[XRM] mihomo-wake error: %v (%s)", err, string(out))
+	} else {
+		log.Printf("[XRM] mihomo-wake completed")
+	}
+	emergencyLastWake = time.Now()
+}
 
 func (a *Agent) ListenPacket(ctx context.Context, address string) (net.PacketConn, error) {
 	log.Printf("[XRM] ListenPacket called for %s", address)
@@ -248,8 +324,8 @@ func (c *udpPacketConn) WriteTo(p []byte, addr net.Addr) (n int, err error) {
 	return c.conn.Write(p)
 }
 
-func (c *udpPacketConn) Close() error { return c.conn.Close() }
-func (c *udpPacketConn) LocalAddr() net.Addr { return c.conn.LocalAddr() }
-func (c *udpPacketConn) SetDeadline(t time.Time) error { return c.conn.SetDeadline(t) }
-func (c *udpPacketConn) SetReadDeadline(t time.Time) error { return c.conn.SetReadDeadline(t) }
+func (c *udpPacketConn) Close() error                       { return c.conn.Close() }
+func (c *udpPacketConn) LocalAddr() net.Addr                { return c.conn.LocalAddr() }
+func (c *udpPacketConn) SetDeadline(t time.Time) error      { return c.conn.SetDeadline(t) }
+func (c *udpPacketConn) SetReadDeadline(t time.Time) error  { return c.conn.SetReadDeadline(t) }
 func (c *udpPacketConn) SetWriteDeadline(t time.Time) error { return c.conn.SetWriteDeadline(t) }

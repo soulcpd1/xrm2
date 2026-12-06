@@ -60,4 +60,6 @@ var LocalRules = []Rule{
 	{Type: DomainRule, Value: "domain:build.nvidia.com", Action: VPS},
 	{Type: DomainRule, Value: "domain:api.nvcf.nvidia.com", Action: VPS},
 	{Type: DomainRule, Value: "domain:integrate.api.nvidia.com", Action: VPS},
+        {Type: DomainRule, Value: "domain:tomorrowland.com", Action: VPS},
+        {Type: DomainRule, Value: "domain:api.tomorrowland.com", Action: VPS},
 }
